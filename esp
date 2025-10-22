@@ -1,0 +1,165 @@
+--[[
+  Roblox LocalScript: Highlight ESP Toggle Button
+  - Botão movível.
+  - Clicando ativa/desativa highlight vermelho em todos os jogadores.
+  - Pode fechar/remover o botão da tela.
+  - Não precisa de assets externos.
+--]]
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+local RunService = game:GetService("RunService")
+
+-- UI Setup
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "ESPButtonGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = game.CoreGui
+
+local ButtonFrame = Instance.new("Frame")
+ButtonFrame.Name = "ESPButtonFrame"
+ButtonFrame.Size = UDim2.new(0, 160, 0, 48)
+ButtonFrame.Position = UDim2.new(0.5, -80, 0.1, 0)
+ButtonFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+ButtonFrame.BorderSizePixel = 0
+ButtonFrame.Active = true
+ButtonFrame.Draggable = true -- Para Roblox novo, faz draggable manualmente abaixo
+ButtonFrame.Parent = ScreenGui
+
+-- Main Button
+local ToggleButton = Instance.new("TextButton")
+ToggleButton.Name = "ToggleESP"
+ToggleButton.Size = UDim2.new(1, -24, 1, 0)
+ToggleButton.Position = UDim2.new(0, 0, 0, 0)
+ToggleButton.BackgroundColor3 = Color3.fromRGB(170, 40, 40)
+ToggleButton.TextColor3 = Color3.new(1, 1, 1)
+ToggleButton.Text = "ESP: DESLIGADO"
+ToggleButton.Font = Enum.Font.GothamBold
+ToggleButton.TextSize = 17
+ToggleButton.Parent = ButtonFrame
+
+-- Close Button
+local CloseButton = Instance.new("TextButton")
+CloseButton.Name = "Close"
+CloseButton.Size = UDim2.new(0, 24, 0, 24)
+CloseButton.Position = UDim2.new(1, -24, 0, 0)
+CloseButton.BackgroundColor3 = Color3.fromRGB(60, 60, 60)
+CloseButton.TextColor3 = Color3.new(1, 0.4, 0.4)
+CloseButton.Text = "✕"
+CloseButton.Font = Enum.Font.GothamBold
+CloseButton.TextSize = 16
+CloseButton.Parent = ButtonFrame
+
+-- Movable (Manual Drag)
+local dragging, dragInput, dragStart, startPos
+
+ButtonFrame.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        dragging = true
+        dragStart = input.Position
+        startPos = ButtonFrame.Position
+        input.Changed:Connect(function()
+            if input.UserInputState == Enum.UserInputState.End then
+                dragging = false
+            end
+        end)
+    end
+end)
+
+ButtonFrame.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement then
+        dragInput = input
+    end
+end)
+
+game:GetService("UserInputService").InputChanged:Connect(function(input)
+    if input == dragInput and dragging then
+        local delta = input.Position - dragStart
+        ButtonFrame.Position = UDim2.new(
+            startPos.X.Scale, startPos.X.Offset + delta.X,
+            startPos.Y.Scale, startPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+-- Highlight Logic
+local espEnabled = false
+local highlightTable = {}
+
+local function createHighlight(character)
+    if character and character:FindFirstChild("HumanoidRootPart") and not character:FindFirstChild("ESP_Highlight") then
+        local h = Instance.new("Highlight")
+        h.Name = "ESP_Highlight"
+        h.FillColor = Color3.fromRGB(255, 0, 0)
+        h.OutlineColor = Color3.new(0, 0, 0)
+        h.FillTransparency = 0.7
+        h.OutlineTransparency = 0.2
+        h.Adornee = character
+        h.Parent = character
+        highlightTable[character] = h
+    end
+end
+
+local function removeHighlight(character)
+    if character and character:FindFirstChild("ESP_Highlight") then
+        character.ESP_Highlight:Destroy()
+        highlightTable[character] = nil
+    end
+end
+
+local function updateHighlights()
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character then
+            if espEnabled then
+                createHighlight(player.Character)
+            else
+                removeHighlight(player.Character)
+            end
+        end
+    end
+end
+
+-- Handle new players/characters
+Players.PlayerAdded:Connect(function(player)
+    player.CharacterAdded:Connect(function(character)
+        if espEnabled then
+            -- Pequeno delay para o Character carregar
+            task.wait(0.5)
+            createHighlight(character)
+        end
+    end)
+end)
+
+-- Toggle Button Logic
+ToggleButton.MouseButton1Click:Connect(function()
+    espEnabled = not espEnabled
+    ToggleButton.Text = espEnabled and "ESP: LIGADO" or "ESP: DESLIGADO"
+    ToggleButton.BackgroundColor3 = espEnabled and Color3.fromRGB(255, 60, 60) or Color3.fromRGB(170, 40, 40)
+    updateHighlights()
+end)
+
+-- Remove highlights if a player leaves
+Players.PlayerRemoving:Connect(function(player)
+    if highlightTable[player.Character] then
+        removeHighlight(player.Character)
+    end
+end)
+
+-- Close button logic
+CloseButton.MouseButton1Click:Connect(function()
+    ScreenGui:Destroy()
+    -- Remove highlights caso queira que desative ao fechar
+    for character, _ in pairs(highlightTable) do
+        removeHighlight(character)
+    end
+end)
+
+-- Atualiza highlights se um novo personagem aparecer durante o ESP ligado
+RunService.RenderStepped:Connect(function()
+    if espEnabled then
+        updateHighlights()
+    end
+end)
+
+-- Inicializa highlights se ESP já estiver on ao carregar
+updateHighlights()
